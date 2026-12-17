@@ -256,6 +256,9 @@ export function CompressPdfTool() {
                       </strong>{' '}
                       {savings > 0 ? `(Hemat ${savings}%)` : '(Sudah sangat ringkas)'}
                       {result.dpiUsed ? `, ${result.dpiUsed} DPI, Kualitas ${Math.round((result.qualityUsed ?? 0) * 100)}%` : ''}
+                      {result.preservedLinks && result.preservedLinks > 0
+                        ? `, ${result.preservedLinks} tautan aktif dipertahankan`
+                        : ''}
                     </p>
                     {result.note && (
                       <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">

@@ -1,4 +1,4 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFPage, PDFRef, PDFString, degrees } from 'pdf-lib';
 import { pdfjsLib } from './pdfWorker';
 import { stripExtension } from './format';
 import { ImageOutputFormat, getExtensionForMime, loadImageFromFile } from './imageEngine';
@@ -15,6 +15,7 @@ export interface CompressPdfResult {
   originalBytes: number;
   resultBytes: number;
   pageCount: number;
+  preservedLinks?: number;
   qualityUsed?: number;
   dpiUsed?: number;
   hitTarget: boolean;
@@ -90,11 +91,87 @@ function canvasToBytes(
   });
 }
 
+type ExtractedLink =
+  | {
+      kind: 'uri';
+      rect: [number, number, number, number];
+      url: string;
+    }
+  | {
+      kind: 'goto';
+      rect: [number, number, number, number];
+      targetPageIndex: number;
+    };
+
+async function extractPageLinks(
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  page: pdfjsLib.PDFPageProxy,
+  baseViewport: pdfjsLib.PageViewport
+): Promise<ExtractedLink[]> {
+  const links: ExtractedLink[] = [];
+  try {
+    const annots = await page.getAnnotations();
+    for (const annot of annots) {
+      if (annot.subtype !== 'Link' || !Array.isArray(annot.rect) || annot.rect.length < 4) {
+        continue;
+      }
+
+      const [vx1, vy1, vx2, vy2] = baseViewport.convertToViewportRectangle(annot.rect);
+      const x1 = Math.min(vx1, vx2);
+      const x2 = Math.max(vx1, vx2);
+      const y1 = baseViewport.height - Math.max(vy1, vy2);
+      const y2 = baseViewport.height - Math.min(vy1, vy2);
+      if (x2 - x1 <= 0 || y2 - y1 <= 0) continue;
+
+      const rect: [number, number, number, number] = [
+        Number(x1.toFixed(2)),
+        Number(y1.toFixed(2)),
+        Number(x2.toFixed(2)),
+        Number(y2.toFixed(2)),
+      ];
+
+      const rawUrl =
+        typeof annot.url === 'string' && annot.url
+          ? annot.url
+          : typeof annot.unsafeUrl === 'string' && annot.unsafeUrl
+            ? annot.unsafeUrl
+            : null;
+
+      if (rawUrl) {
+        links.push({ kind: 'uri', rect, url: rawUrl });
+        continue;
+      }
+
+      if (annot.dest) {
+        try {
+          const destArray =
+            typeof annot.dest === 'string'
+              ? await pdfDoc.getDestination(annot.dest)
+              : annot.dest;
+          if (Array.isArray(destArray) && destArray[0]) {
+            const targetIdx = await pdfDoc.getPageIndex(destArray[0]);
+            if (Number.isInteger(targetIdx) && targetIdx >= 0) {
+              links.push({ kind: 'goto', rect, targetPageIndex: targetIdx });
+            }
+          }
+        } catch {
+          // Ignore unresolvable internal destination
+        }
+      }
+    }
+  } catch {
+    // Ignore annotation read failure on malformed pages
+  }
+  return links;
+}
+
 async function buildCompressedPdfFromCanvases(
   canvases: { canvas: HTMLCanvasElement; widthPt: number; heightPt: number }[],
-  jpegQuality: number
+  jpegQuality: number,
+  pageLinks: ExtractedLink[][]
 ): Promise<Uint8Array> {
   const outDoc = await PDFDocument.create();
+  const outPages: PDFPage[] = [];
 
   for (const item of canvases) {
     const jpgBytes = await canvasToBytes(item.canvas, 'image/jpeg', jpegQuality);
@@ -106,6 +183,43 @@ async function buildCompressedPdfFromCanvases(
       width: item.widthPt,
       height: item.heightPt,
     });
+    outPages.push(page);
+  }
+
+  for (let i = 0; i < outPages.length; i++) {
+    const links = pageLinks[i];
+    if (!links || links.length === 0) continue;
+
+    const annotRefs: PDFRef[] = [];
+    for (const link of links) {
+      if (link.kind === 'uri') {
+        const annotDict = outDoc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: link.rect,
+          Border: [0, 0, 0],
+          A: {
+            Type: 'Action',
+            S: 'URI',
+            URI: PDFString.of(link.url),
+          },
+        });
+        annotRefs.push(outDoc.context.register(annotDict));
+      } else if (link.kind === 'goto' && outPages[link.targetPageIndex]) {
+        const annotDict = outDoc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: link.rect,
+          Border: [0, 0, 0],
+          Dest: [outPages[link.targetPageIndex].ref, PDFName.of('Fit')],
+        });
+        annotRefs.push(outDoc.context.register(annotDict));
+      }
+    }
+
+    if (annotRefs.length > 0) {
+      outPages[i].node.set(PDFName.of('Annots'), outDoc.context.obj(annotRefs));
+    }
   }
 
   return outDoc.save({ useObjectStreams: true });
@@ -151,6 +265,17 @@ export async function compressPdfToTarget(
   const pdfDoc = await loadingTask.promise;
   const numPages = pdfDoc.numPages;
 
+  // Extract all clickable link annotations once so they are preserved after raster compression
+  const pageLinks: ExtractedLink[][] = [];
+  let totalLinks = 0;
+  for (let p = 1; p <= numPages; p++) {
+    const page = await pdfDoc.getPage(p);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const links = await extractPageLinks(pdfDoc, page, baseViewport);
+    pageLinks.push(links);
+    totalLinks += links.length;
+  }
+
   // Estimate starting scale based on target bytes per page
   const bytesPerPage = maxBytes / Math.max(1, numPages);
   let candidateScales: number[];
@@ -185,7 +310,7 @@ export async function compressPdfToTarget(
 
     // Test high quality first
     onProgress?.(`Menguji kualitas pada ${dpi} DPI...`, Math.min(68 + sIdx * 6, 86));
-    const highBytes = await buildCompressedPdfFromCanvases(renderedPages, 0.88);
+    const highBytes = await buildCompressedPdfFromCanvases(renderedPages, 0.88, pageLinks);
     if (highBytes.byteLength <= maxBytes) {
       bestBytes = highBytes;
       bestQuality = 0.88;
@@ -195,7 +320,7 @@ export async function compressPdfToTarget(
 
     // Test low quality at this DPI
     const minQ = sIdx === candidateScales.length - 1 ? 0.14 : 0.28;
-    const lowBytes = await buildCompressedPdfFromCanvases(renderedPages, minQ);
+    const lowBytes = await buildCompressedPdfFromCanvases(renderedPages, minQ, pageLinks);
     if (lowBytes.byteLength > maxBytes) {
       bestBytes = lowBytes;
       bestQuality = minQ;
@@ -215,7 +340,7 @@ export async function compressPdfToTarget(
         `Menyesuaikan kualitas (${Math.round(mid * 100)}%) agar pas target...`,
         82 + iter * 3
       );
-      const candidate = await buildCompressedPdfFromCanvases(renderedPages, mid);
+      const candidate = await buildCompressedPdfFromCanvases(renderedPages, mid, pageLinks);
       if (candidate.byteLength <= maxBytes) {
         chosenAtScale = candidate;
         chosenQ = mid;
@@ -257,6 +382,7 @@ export async function compressPdfToTarget(
     originalBytes: file.size,
     resultBytes: blob.size,
     pageCount: numPages,
+    preservedLinks: totalLinks,
     qualityUsed: bestQuality,
     dpiUsed: Math.round(bestScale * 72),
     hitTarget,
