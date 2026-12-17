@@ -1,34 +1,67 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Archive,
-  ArrowDown,
-  ArrowUp,
+  ArrowLeft,
+  ArrowRight,
   Download,
   FileText,
+  GripVertical,
   Loader2,
   RotateCcw,
+  RotateCw,
   Trash2,
 } from 'lucide-react';
 import { DropZone } from '../DropZone';
-import { mergePdfs, splitPdf } from '../../lib/pdfEngine';
+import {
+  loadPdfThumbnails,
+  mergeSelectedPages,
+  splitPdf,
+} from '../../lib/pdfEngine';
 import { downloadAsZip, downloadBlob, formatBytes, stripExtension } from '../../lib/format';
 import { PDFDocument } from 'pdf-lib';
 
 interface MergeFileItem {
   id: string;
   file: File;
+  pageCount: number;
+}
+
+interface MergePageItem {
+  id: string;
+  fileId: string;
+  fileName: string;
+  originalPageIndex: number;
+  pageNumber: number;
+  rotation: number;
+  thumbnailUrl: string;
+}
+
+interface FloatingDragState {
+  page: MergePageItem;
+  index: number;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
 }
 
 export function MergeSplitPdfTool() {
   const [tab, setTab] = useState<'merge' | 'split'>('merge');
 
-  // Merge state
+  // Merge state (files + per-page thumbnails & interactive ordering)
   const [mergeFiles, setMergeFiles] = useState<MergeFileItem[]>([]);
+  const [mergePages, setMergePages] = useState<MergePageItem[]>([]);
+  const [loadingThumbs, setLoadingThumbs] = useState(false);
+  const [thumbProgress, setThumbProgress] = useState('');
   const [mergeFilename, setMergeFilename] = useState('filesohib-gabung.pdf');
   const [mergeLoading, setMergeLoading] = useState(false);
   const [mergeResult, setMergeResult] = useState<{ blob: Blob; totalPages: number } | null>(null);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<FloatingDragState | null>(null);
+
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const dragIndexRef = useRef<number | null>(null);
 
   // Split state
   const [splitFile, setSplitFile] = useState<File | null>(null);
@@ -39,37 +72,212 @@ export function MergeSplitPdfTool() {
   const [splitResults, setSplitResults] = useState<{ name: string; blob: Blob; pageCount: number }[]>([]);
   const [splitError, setSplitError] = useState<string | null>(null);
 
-  const addMergeFiles = (files: File[]) => {
-    const valid = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  useEffect(() => {
+    return () => {
+      mergePages.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const addMergeFiles = async (files: File[]) => {
+    const valid = files.filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
     if (valid.length === 0) {
       setMergeError('Pilih file berformat PDF.');
       return;
     }
+
     setMergeError(null);
     setMergeResult(null);
-    setMergeFiles((prev) => [
-      ...prev,
-      ...valid.map((file) => ({ id: `${file.name}-${crypto.randomUUID()}`, file })),
-    ]);
+    setLoadingThumbs(true);
+
+    try {
+      const addedFiles: MergeFileItem[] = [];
+      const addedPages: MergePageItem[] = [];
+
+      for (let i = 0; i < valid.length; i++) {
+        const file = valid[i];
+        const fileId = `${file.name}-${crypto.randomUUID()}`;
+        const thumbs = await loadPdfThumbnails(file, (label) =>
+          setThumbProgress(`${file.name}: ${label}`)
+        );
+        addedFiles.push({ id: fileId, file, pageCount: thumbs.length });
+        for (const t of thumbs) {
+          addedPages.push({
+            id: `${fileId}-p${t.pageNumber}-${crypto.randomUUID()}`,
+            fileId,
+            fileName: file.name,
+            originalPageIndex: t.originalPageIndex,
+            pageNumber: t.pageNumber,
+            rotation: 0,
+            thumbnailUrl: t.thumbnailUrl,
+          });
+        }
+      }
+
+      setMergeFiles((prev) => [...prev, ...addedFiles]);
+      setMergePages((prev) => [...prev, ...addedPages]);
+    } catch (err) {
+      setMergeError(err instanceof Error ? err.message : 'Gagal memuat pratinjau halaman PDF.');
+    } finally {
+      setLoadingThumbs(false);
+      setThumbProgress('');
+    }
   };
 
-  const moveMergeFile = (idx: number, delta: -1 | 1) => {
-    const target = idx + delta;
-    if (target < 0 || target >= mergeFiles.length) return;
+  const removeMergeFile = (fileId: string) => {
     setMergeResult(null);
-    setMergeFiles((prev) => {
+    setMergeFiles((prev) => prev.filter((f) => f.id !== fileId));
+    setMergePages((prev) => {
+      prev
+        .filter((p) => p.fileId === fileId)
+        .forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+      return prev.filter((p) => p.fileId !== fileId);
+    });
+  };
+
+  const clearAllMerge = () => {
+    mergePages.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+    setMergeFiles([]);
+    setMergePages([]);
+    setMergeResult(null);
+    setMergeError(null);
+  };
+
+  const moveMergePage = (fromIndex: number, toIndex: number) => {
+    if (toIndex < 0 || toIndex >= mergePages.length || fromIndex === toIndex) return;
+    setMergeResult(null);
+    setMergePages((prev) => {
       const next = [...prev];
-      const [item] = next.splice(idx, 1);
-      next.splice(target, 0, item);
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
       return next;
     });
   };
 
+  const rotateMergePage = (id: string) => {
+    setMergeResult(null);
+    setMergePages((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, rotation: (p.rotation + 90) % 360 } : p))
+    );
+  };
+
+  const removeMergePage = (id: string) => {
+    setMergeResult(null);
+    setMergePages((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.thumbnailUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const handleCardPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    page: MergePageItem,
+    index: number
+  ) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+
+    const el = cardRefs.current.get(page.id);
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const offsetX = startX - rect.left;
+    const offsetY = startY - rect.top;
+    let activated = false;
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+
+      if (!activated) {
+        if (Math.hypot(dx, dy) < 6) return;
+        activated = true;
+        dragIndexRef.current = index;
+        document.body.style.userSelect = 'none';
+      }
+
+      moveEvent.preventDefault();
+
+      const currentX = moveEvent.clientX - offsetX;
+      const currentY = moveEvent.clientY - offsetY;
+
+      let targetIdx: number | null = null;
+      const entries = Array.from(cardRefs.current.entries());
+      for (const [id, node] of entries) {
+        if (id === page.id) continue;
+        const r = node.getBoundingClientRect();
+        if (
+          moveEvent.clientX >= r.left &&
+          moveEvent.clientX <= r.right &&
+          moveEvent.clientY >= r.top &&
+          moveEvent.clientY <= r.bottom
+        ) {
+          const domIdx = Number(node.dataset.index);
+          if (Number.isInteger(domIdx)) {
+            targetIdx = domIdx;
+          }
+          break;
+        }
+      }
+
+      if (targetIdx !== null && dragIndexRef.current !== null && targetIdx !== dragIndexRef.current) {
+        const from = dragIndexRef.current;
+        const to = targetIdx;
+        dragIndexRef.current = to;
+        setMergeResult(null);
+        setMergePages((prev) => {
+          const next = [...prev];
+          const [moved] = next.splice(from, 1);
+          if (!moved) return prev;
+          next.splice(to, 0, moved);
+          return next;
+        });
+      }
+
+      setDragState({
+        page,
+        index: dragIndexRef.current ?? index,
+        width: rect.width,
+        height: rect.height,
+        x: currentX,
+        y: currentY,
+      });
+    };
+
+    const handlePointerUp = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      document.body.style.userSelect = '';
+      dragIndexRef.current = null;
+      setDragState(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: false });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+  };
+
   const handleMerge = async () => {
+    if (mergePages.length === 0) return;
     setMergeLoading(true);
     setMergeError(null);
     try {
-      const res = await mergePdfs(mergeFiles.map((f) => f.file));
+      const filesById = new Map<string, File>();
+      mergeFiles.forEach((f) => filesById.set(f.id, f.file));
+      const res = await mergeSelectedPages(
+        filesById,
+        mergePages.map((p) => ({
+          fileId: p.fileId,
+          originalPageIndex: p.originalPageIndex,
+          rotation: p.rotation,
+        }))
+      );
       setMergeResult(res);
     } catch (err) {
       setMergeError(err instanceof Error ? err.message : 'Gagal menggabungkan PDF.');
@@ -152,69 +360,162 @@ export function MergeSplitPdfTool() {
             title={
               mergeFiles.length > 0
                 ? 'Tambah file PDF lain untuk digabungkan'
-                : 'Tarik 2 atau lebih file PDF untuk digabungkan'
+                : 'Tarik file PDF ke sini untuk digabungkan & pilih halamannya'
             }
-            subtitle="Atur urutan file PDF sesuai keinginan lalu gabungkan menjadi satu dokumen."
+            subtitle="Lihat pratinjau tiap halaman, hapus halaman yang tidak diperlukan, lalu geser urutannya."
             onFiles={addMergeFiles}
           />
 
+          {loadingThumbs && (
+            <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-xs font-semibold text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>{thumbProgress || 'Memuat pratinjau halaman PDF...'}</span>
+            </div>
+          )}
+
           {mergeFiles.length > 0 && (
             <>
-              <div className="space-y-2.5">
-                {mergeFiles.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-700/80 dark:bg-slate-900/60"
+              {/* Uploaded Source Files Strip */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    File Sumber ({mergeFiles.length} PDF &bull; {mergePages.length} halaman aktif)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={clearAllMerge}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-3.5 text-xs font-bold text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-[#2B82F6] dark:bg-blue-950/60">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                          {item.file.name}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {formatBytes(item.file.size)}
-                        </p>
-                      </div>
-                    </div>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Bersihkan Semua</span>
+                  </button>
+                </div>
 
-                    <div className="flex items-center gap-1">
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {mergeFiles.map((item) => (
+                    <div
+                      key={item.id}
+                      className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white py-1.5 pl-3 pr-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#2B82F6]" />
+                      <span className="max-w-[180px] truncate font-semibold text-slate-800 dark:text-slate-100">
+                        {item.file.name}
+                      </span>
+                      <span className="text-[11px] text-slate-400">({item.pageCount} hal)</span>
                       <button
                         type="button"
-                        onClick={() => moveMergeFile(idx, -1)}
-                        disabled={idx === 0}
-                        aria-label="Naikkan urutan"
-                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        onClick={() => removeMergeFile(item.id)}
+                        aria-label={`Hapus semua halaman dari ${item.file.name}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:bg-slate-700 dark:text-slate-300"
                       >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveMergeFile(idx, 1)}
-                        disabled={idx === mergeFiles.length - 1}
-                        aria-label="Turunkan urutan"
-                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMergeResult(null);
-                          setMergeFiles((prev) => prev.filter((f) => f.id !== item.id));
-                        }}
-                        aria-label={`Hapus ${item.file.name}`}
-                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/40"
-                      >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
 
+              {/* Interactive Page Preview Grid with Smooth Floating Drag & Drop */}
+              {mergePages.length > 0 ? (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Pratinjau Halaman — tahan &amp; geser kartu untuk mengubah urutan, atau hapus
+                    halaman yang tidak diambil.
+                  </p>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                    {mergePages.map((page, idx) => {
+                      const isDraggingThis = dragState?.page.id === page.id;
+
+                      return (
+                        <div
+                          key={page.id}
+                          ref={(node) => {
+                            if (node) {
+                              cardRefs.current.set(page.id, node);
+                            } else {
+                              cardRefs.current.delete(page.id);
+                            }
+                          }}
+                          data-index={idx}
+                          onPointerDown={(e) => handleCardPointerDown(e, page, idx)}
+                          className={`flex select-none flex-col rounded-2xl border p-3 transition-all duration-150 ${
+                            isDraggingThis
+                              ? 'border-2 border-dashed border-[#2B82F6] bg-blue-50/50 dark:bg-blue-950/25'
+                              : 'cursor-grab border-slate-200 bg-white hover:border-[#2B82F6]/60 hover:shadow-sm active:cursor-grabbing dark:border-slate-700/80 dark:bg-slate-900/60'
+                          }`}
+                        >
+                          <div className={isDraggingThis ? 'opacity-20' : ''}>
+                            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                              <span className="inline-flex items-center gap-1">
+                                <GripVertical className="h-3.5 w-3.5 text-slate-400" />
+                                <span>Hal. {idx + 1}</span>
+                              </span>
+                              <span className="truncate text-[10px] font-medium text-slate-400">
+                                {stripExtension(page.fileName)} #{page.pageNumber}
+                              </span>
+                            </div>
+
+                            <div className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-xl bg-slate-100 p-2 dark:bg-slate-800">
+                              <img
+                                src={page.thumbnailUrl}
+                                alt={`Halaman ${idx + 1} dari ${page.fileName}`}
+                                draggable={false}
+                                style={{ transform: `rotate(${page.rotation}deg)` }}
+                                className="pointer-events-none max-h-full max-w-full object-contain transition-transform duration-200"
+                              />
+                            </div>
+
+                            <div className="mt-3 flex items-center justify-between gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => moveMergePage(idx, idx - 1)}
+                                disabled={idx === 0}
+                                aria-label="Geser ke kiri"
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => rotateMergePage(page.id)}
+                                aria-label="Putar 90 derajat"
+                                title="Putar 90°"
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <RotateCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeMergePage(page.id)}
+                                aria-label="Hapus halaman ini"
+                                title="Hapus halaman"
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                              >
+                                <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveMergePage(idx, idx + 1)}
+                                disabled={idx === mergePages.length - 1}
+                                aria-label="Geser ke kanan"
+                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300">
+                  Semua halaman sudah dihapus. Tambahkan file PDF lagi untuk mulai menggabungkan.
+                </div>
+              )}
+
+              {/* Output Name + Merge Action */}
               <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/50">
                 <label className="w-full sm:min-w-[220px] sm:flex-1">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -228,12 +529,12 @@ export function MergeSplitPdfTool() {
                   />
                 </label>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
                   <button
                     type="button"
                     onClick={handleMerge}
-                    disabled={mergeLoading || mergeFiles.length < 2}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#2B82F6] px-7 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-50"
+                    disabled={mergeLoading || mergePages.length === 0}
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#2B82F6] px-7 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-50 sm:w-auto"
                   >
                     {mergeLoading ? (
                       <>
@@ -241,7 +542,7 @@ export function MergeSplitPdfTool() {
                         <span>Menggabungkan...</span>
                       </>
                     ) : (
-                      <span>Gabung {mergeFiles.length} PDF</span>
+                      <span>Gabung ({mergePages.length} Halaman)</span>
                     )}
                   </button>
 
@@ -256,17 +557,48 @@ export function MergeSplitPdfTool() {
                             : `${mergeFilename}.pdf`
                         )
                       }
-                      className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
                     >
                       <Download className="h-4 w-4" />
                       <span>
-                        Unduh ({mergeResult.totalPages} hal • {formatBytes(mergeResult.blob.size)})
+                        Unduh ({mergeResult.totalPages} hal &bull; {formatBytes(mergeResult.blob.size)})
                       </span>
                     </button>
                   )}
                 </div>
               </div>
             </>
+          )}
+
+          {/* Floating Dragged Card Following Cursor Smoothly */}
+          {dragState && (
+            <div
+              aria-hidden="true"
+              style={{
+                width: dragState.width,
+                height: dragState.height,
+                transform: `translate3d(${dragState.x}px, ${dragState.y}px, 0) scale(1.04) rotate(1.5deg)`,
+              }}
+              className="pointer-events-none fixed left-0 top-0 z-50 flex flex-col rounded-2xl border-2 border-[#2B82F6] bg-white p-3 shadow-2xl will-change-transform dark:bg-slate-900"
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#2B82F6]">
+                <span className="inline-flex items-center gap-1">
+                  <GripVertical className="h-3.5 w-3.5" />
+                  <span>Hal. {dragState.index + 1}</span>
+                </span>
+                <span className="truncate text-[10px] font-medium text-slate-400">
+                  {stripExtension(dragState.page.fileName)} #{dragState.page.pageNumber}
+                </span>
+              </div>
+              <div className="flex flex-1 items-center justify-center overflow-hidden rounded-xl bg-slate-100 p-2 dark:bg-slate-800">
+                <img
+                  src={dragState.page.thumbnailUrl}
+                  alt=""
+                  style={{ transform: `rotate(${dragState.page.rotation}deg)` }}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            </div>
           )}
 
           {mergeError && (
@@ -300,7 +632,7 @@ export function MergeSplitPdfTool() {
                       {splitFile.name}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {splitTotalPages} halaman • {formatBytes(splitFile.size)}
+                      {splitTotalPages} halaman &bull; {formatBytes(splitFile.size)}
                     </p>
                   </div>
                 </div>
@@ -354,7 +686,7 @@ export function MergeSplitPdfTool() {
                   type="button"
                   onClick={handleSplit}
                   disabled={splitLoading}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#2B82F6] px-7 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-60"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#2B82F6] px-7 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
                 >
                   {splitLoading ? (
                     <>
@@ -375,7 +707,7 @@ export function MergeSplitPdfTool() {
                         `${stripExtension(splitFile.name)}-pisah.zip`
                       )
                     }
-                    className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                    className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
                   >
                     <Archive className="h-4 w-4" />
                     <span>Unduh Semua ({splitResults.length}) ZIP</span>
@@ -405,13 +737,13 @@ export function MergeSplitPdfTool() {
                           {res.name}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {res.pageCount} halaman • {formatBytes(res.blob.size)}
+                          {res.pageCount} halaman &bull; {formatBytes(res.blob.size)}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => downloadBlob(res.blob, res.name)}
-                        className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-slate-950 px-4 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-slate-950 px-4 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
                       >
                         <Download className="h-3.5 w-3.5" />
                         Unduh

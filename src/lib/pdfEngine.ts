@@ -465,6 +465,42 @@ export async function mergePdfs(
   };
 }
 
+export async function mergeSelectedPages(
+  filesById: Map<string, File>,
+  pages: { fileId: string; originalPageIndex: number; rotation: number }[]
+): Promise<{ blob: Blob; totalPages: number }> {
+  if (pages.length === 0) {
+    throw new Error('Sisakan minimal 1 halaman untuk digabungkan.');
+  }
+
+  const loadedDocs = new Map<string, PDFDocument>();
+  const merged = await PDFDocument.create();
+
+  for (const item of pages) {
+    let srcDoc = loadedDocs.get(item.fileId);
+    if (!srcDoc) {
+      const file = filesById.get(item.fileId);
+      if (!file) continue;
+      const buf = await file.arrayBuffer();
+      srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+      loadedDocs.set(item.fileId, srcDoc);
+    }
+
+    const [copied] = await merged.copyPages(srcDoc, [item.originalPageIndex]);
+    if (item.rotation % 360 !== 0) {
+      const currentAngle = copied.getRotation().angle;
+      copied.setRotation(degrees((currentAngle + item.rotation) % 360));
+    }
+    merged.addPage(copied);
+  }
+
+  const saved = await merged.save({ useObjectStreams: true });
+  return {
+    blob: toPdfBlob(saved),
+    totalPages: merged.getPageCount(),
+  };
+}
+
 export async function splitPdf(
   file: File,
   rangeInput: string,
