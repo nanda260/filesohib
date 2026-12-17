@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2b82f6;
+    outline-offset: 2px;
+  }
+}
+
+/* Atmospheric sky hero surface inspired by the design reference */
+.hero-sky-surface {
+  background:
+    radial-gradient(ellipse 68% 58% at 76% 24%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(ellipse 55% 48% at 18% 82%, rgba(147, 197, 253, 0.52) 0%, rgba(147, 197, 253, 0) 70%),
+    radial-gradient(ellipse 40% 35% at 52% 10%, rgba(224, 242, 254, 0.7) 0%, rgba(224, 242, 254, 0) 70%),
+    linear-gradient(150deg, #d2eafd 0%, #badffb 44%, #e5f3fe 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.dark .hero-sky-surface {
+  background:
+    radial-gradient(ellipse 68% 58% at 76% 24%, rgba(43, 130, 246, 0.24) 0%, rgba(43, 130, 246, 0) 68%),
+    radial-gradient(ellipse 55% 48% at 18% 82%, rgba(30, 64, 175, 0.3) 0%, rgba(30, 64, 175, 0) 70%),
+    linear-gradient(150deg, #0f1a2c 0%, #13233c 46%, #0e1625 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Soft sky-tinted CTA bar matching bottom editorial callout */
+.sky-pill-cta {
+  background:
+    radial-gradient(ellipse 75% 100% at 22% 50%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(95deg, #d7ecfc 0%, #eaf5fe 50%, #cde6fa 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dark .sky-pill-cta {
+  background:
+    linear-gradient(95deg, #16253b 0%, #1b304f 50%, #142236 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}

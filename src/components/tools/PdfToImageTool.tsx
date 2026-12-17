@@ -1,0 +1,255 @@
+import { useEffect, useState } from 'react';
+import { AlertCircle, Archive, Download, FileText, Loader2, RotateCcw } from 'lucide-react';
+import { DropZone } from '../DropZone';
+import { pdfToImages, PdfToImageItem } from '../../lib/pdfEngine';
+import { ImageOutputFormat } from '../../lib/imageEngine';
+import { downloadAsZip, downloadBlob, formatBytes, stripExtension } from '../../lib/format';
+
+export function PdfToImageTool() {
+  const [file, setFile] = useState<File | null>(null);
+  const [format, setFormat] = useState<ImageOutputFormat>('image/jpeg');
+  const [scale, setScale] = useState(2);
+  const [quality, setQuality] = useState(0.9);
+  const [pageRange, setPageRange] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState({ label: '', percent: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<PdfToImageItem[]>([]);
+
+  useEffect(() => {
+    return () => {
+      items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const clearItems = () => {
+    items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+    setItems([]);
+  };
+
+  const handleSelect = (files: File[]) => {
+    const picked = files[0];
+    if (!picked) return;
+    if (picked.type !== 'application/pdf' && !picked.name.toLowerCase().endsWith('.pdf')) {
+      setError('File harus berformat PDF (.pdf).');
+      return;
+    }
+    clearItems();
+    setFile(picked);
+    setError(null);
+  };
+
+  const handleConvert = async () => {
+    if (!file) return;
+    clearItems();
+    setLoading(true);
+    setError(null);
+    setProgress({ label: 'Membaca PDF...', percent: 5 });
+
+    try {
+      const res = await pdfToImages(
+        file,
+        { format, quality, scale, pageRange },
+        (label, percent) => setProgress({ label, percent })
+      );
+      setItems(res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengonversi PDF ke gambar.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownloadZip = async () => {
+    if (!file || items.length === 0) return;
+    await downloadAsZip(
+      items.map((it) => ({ name: it.filename, blob: it.blob })),
+      `${stripExtension(file.name)}-gambar.zip`
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {!file ? (
+        <DropZone
+          accept="application/pdf,.pdf"
+          title="Tarik file PDF ke sini untuk diubah menjadi gambar"
+          subtitle="Pilih format JPG, PNG, atau WebP serta resolusi hingga 216 DPI. Unduh satuan atau ZIP."
+          onFiles={handleSelect}
+        />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                <FileText className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-sm font-bold text-slate-950 dark:text-white">{file.name}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Ukuran: {formatBytes(file.size)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearItems();
+                setFile(null);
+                setError(null);
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Ganti File
+            </button>
+          </div>
+
+          {/* Options */}
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3 dark:border-slate-700/80 dark:bg-slate-900/50">
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Format Gambar
+              </span>
+              <select
+                value={format}
+                onChange={(e) => setFormat(e.target.value as ImageOutputFormat)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                <option value="image/jpeg">JPG</option>
+                <option value="image/png">PNG</option>
+                <option value="image/webp">WebP</option>
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Resolusi (DPI)
+              </span>
+              <select
+                value={scale}
+                onChange={(e) => setScale(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                <option value={1}>Standar (72 DPI)</option>
+                <option value={1.5}>Menengah (108 DPI)</option>
+                <option value={2}>Tajam (144 DPI)</option>
+                <option value={3}>Ekstra Tajam (216 DPI)</option>
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Rentang Halaman (opsional)
+              </span>
+              <input
+                type="text"
+                value={pageRange}
+                onChange={(e) => setPageRange(e.target.value)}
+                placeholder="Kosongkan untuk semua (mis. 1-3, 5)"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </label>
+          </div>
+
+          {format !== 'image/png' && (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700/80 dark:bg-slate-900/50">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span>Kualitas Gambar</span>
+                <span>{Math.round(quality * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.3}
+                max={1}
+                step={0.05}
+                value={quality}
+                onChange={(e) => setQuality(Number(e.target.value))}
+                className="mt-2 w-full accent-[#2B82F6]"
+              />
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleConvert}
+              disabled={loading}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#2B82F6] px-7 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>{progress.label}</span>
+                </>
+              ) : (
+                <span>Konversi ke Gambar</span>
+              )}
+            </button>
+
+            {items.length > 1 && (
+              <button
+                type="button"
+                onClick={handleDownloadZip}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+              >
+                <Archive className="h-4 w-4" />
+                <span>Unduh Semua ({items.length}) ZIP</span>
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>{error}</p>
+            </div>
+          )}
+
+          {/* Converted Pages Gallery */}
+          {items.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((item) => (
+                <div
+                  key={item.pageNumber}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900/60"
+                >
+                  <div className="aspect-[3/4] overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+                    <img
+                      src={item.previewUrl}
+                      alt={`Halaman ${item.pageNumber}`}
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">
+                        Halaman {item.pageNumber}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {item.width}x{item.height} • {formatBytes(item.blob.size)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadBlob(item.blob, item.filename)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-100 px-4 text-xs font-bold text-slate-800 hover:bg-slate-200 sm:min-h-[38px] dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Unduh
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
