@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, ArrowDown, ArrowUp, Download, Loader2, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Download, Loader2, Trash2, ZoomIn } from 'lucide-react';
 import { DropZone } from '../DropZone';
+import { PreviewModal, PreviewModalData } from '../PreviewModal';
 import { imagesToPdf, ImageToPdfOptions } from '../../lib/pdfEngine';
 import { downloadBlob, formatBytes } from '../../lib/format';
 
@@ -22,6 +23,7 @@ export function ImageToPdfTool() {
   const [progress, setProgress] = useState({ label: '', percent: 0 });
   const [error, setError] = useState<string | null>(null);
   const [outputBlob, setOutputBlob] = useState<Blob | null>(null);
+  const [modalPreview, setModalPreview] = useState<PreviewModalData | null>(null);
 
   useEffect(() => {
     return () => {
@@ -172,19 +174,39 @@ export function ImageToPdfTool() {
               {images.map((img, idx) => (
                 <div
                   key={img.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900/60"
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700/80 dark:bg-slate-900/60"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       {idx + 1}
                     </span>
-                    <img
-                      src={img.previewUrl}
-                      alt={img.file.name}
-                      className="h-12 w-12 shrink-0 rounded-lg object-cover"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModalPreview({
+                          kind: 'image',
+                          title: img.file.name,
+                          afterUrl: img.previewUrl,
+                          dimensionsLabel: `Halaman ${idx + 1} (${formatBytes(img.file.size)})`,
+                        })
+                      }
+                      aria-label={`Perbesar pratinjau ${img.file.name}`}
+                      className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
+                    >
+                      <img
+                        src={img.previewUrl}
+                        alt={img.file.name}
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/70 text-white">
+                        <ZoomIn className="h-3 w-3" />
+                      </span>
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        title={img.file.name}
+                        className="truncate text-xs font-bold text-slate-900 dark:text-white"
+                      >
                         {img.file.name}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -193,13 +215,13 @@ export function ImageToPdfTool() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-1">
                     <button
                       type="button"
                       onClick={() => moveItem(idx, -1)}
                       disabled={idx === 0}
                       aria-label="Pindah ke atas"
-                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="flex h-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowUp className="h-4 w-4" />
                     </button>
@@ -208,7 +230,7 @@ export function ImageToPdfTool() {
                       onClick={() => moveItem(idx, 1)}
                       disabled={idx === images.length - 1}
                       aria-label="Pindah ke bawah"
-                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="flex h-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowDown className="h-4 w-4" />
                     </button>
@@ -216,7 +238,7 @@ export function ImageToPdfTool() {
                       type="button"
                       onClick={() => removeItem(img.id)}
                       aria-label={`Hapus ${img.file.name}`}
-                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/40"
+                      className="flex h-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -240,7 +262,7 @@ export function ImageToPdfTool() {
               />
             </label>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               <button
                 type="button"
                 onClick={handleGenerate}
@@ -266,7 +288,7 @@ export function ImageToPdfTool() {
                       filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`
                     )
                   }
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
                 >
                   <Download className="h-4 w-4" />
                   <span>Unduh PDF ({formatBytes(outputBlob.size)})</span>
@@ -284,6 +306,7 @@ export function ImageToPdfTool() {
               <p>{error}</p>
             </div>
           )}
+          <PreviewModal data={modalPreview} onClose={() => setModalPreview(null)} />
         </>
       )}
     </div>

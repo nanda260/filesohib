@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Archive, Check, Download, FileText, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, Archive, Check, Download, FileText, Loader2, RotateCcw, ZoomIn } from 'lucide-react';
 import { DropZone } from '../DropZone';
+import { PreviewModal, PreviewModalData } from '../PreviewModal';
 import {
   formatPagesToRange,
   loadPdfThumbnails,
@@ -24,6 +25,7 @@ export function PdfToImageTool() {
   const [items, setItems] = useState<PdfToImageItem[]>([]);
   const [previewThumbs, setPreviewThumbs] = useState<PdfPageThumbnail[]>([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
+  const [modalPreview, setModalPreview] = useState<PreviewModalData | null>(null);
 
   useEffect(() => {
     return () => {
@@ -175,7 +177,7 @@ export function PdfToImageTool() {
                 <button
                   type="button"
                   onClick={() => setPageRange('')}
-                  className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="min-h-[42px] rounded-full border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] sm:min-h-[36px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   Pilih Semua
                 </button>
@@ -311,7 +313,7 @@ export function PdfToImageTool() {
               <button
                 type="button"
                 onClick={handleDownloadZip}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
               >
                 <Archive className="h-4 w-4" />
                 <span>Unduh Semua ({items.length}) ZIP</span>
@@ -329,34 +331,49 @@ export function PdfToImageTool() {
             </div>
           )}
 
-          {/* Converted Pages Gallery */}
+          {/* Converted Pages Gallery with Tap-to-Zoom */}
           {items.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
               {items.map((item) => (
                 <div
                   key={item.pageNumber}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700/80 dark:bg-slate-900/60"
+                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-3 dark:border-slate-700/80 dark:bg-slate-900/60"
                 >
-                  <div className="aspect-[3/4] overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setModalPreview({
+                        kind: 'image',
+                        title: item.filename,
+                        afterUrl: item.previewUrl,
+                        dimensionsLabel: `${item.width} x ${item.height} px (${formatBytes(item.blob.size)})`,
+                      })
+                    }
+                    aria-label={`Perbesar pratinjau halaman ${item.pageNumber}`}
+                    className="group relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800"
+                  >
                     <img
                       src={item.previewUrl}
                       alt={`Halaman ${item.pageNumber}`}
                       className="h-full w-full object-contain"
                     />
-                  </div>
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <div>
+                    <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-slate-950/70 text-white backdrop-blur-xs">
+                      <ZoomIn className="h-4 w-4" />
+                    </span>
+                  </button>
+                  <div className="mt-2.5 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <p className="text-xs font-bold text-slate-900 dark:text-white">
                         Halaman {item.pageNumber}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                         {item.width}x{item.height} px ({formatBytes(item.blob.size)})
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => downloadBlob(item.blob, item.filename)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-900 shadow-2xs transition-colors hover:border-[#2B82F6] hover:bg-blue-50 hover:text-[#2B82F6] sm:min-h-[38px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 shadow-2xs transition-colors hover:border-[#2B82F6] hover:bg-blue-50 hover:text-[#2B82F6] sm:w-auto dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Unduh
@@ -366,6 +383,8 @@ export function PdfToImageTool() {
               ))}
             </div>
           )}
+
+          <PreviewModal data={modalPreview} onClose={() => setModalPreview(null)} />
         </div>
       )}
     </div>

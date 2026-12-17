@@ -186,6 +186,9 @@ export function MergeSplitPdfTool() {
   ) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
+    if (e.pointerType === 'touch' && !(e.target as HTMLElement).closest('[data-drag-handle]')) {
+      return;
+    }
 
     const el = cardRefs.current.get(page.id);
     if (!el) return;
@@ -459,7 +462,7 @@ export function MergeSplitPdfTool() {
                     Pratinjau Halaman: tahan &amp; geser kartu untuk mengubah urutan, atau hapus
                     halaman yang tidak diambil.
                   </p>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                     {mergePages.map((page, idx) => {
                       const isDraggingThis = dragState?.page.id === page.id;
 
@@ -483,8 +486,11 @@ export function MergeSplitPdfTool() {
                         >
                           <div className={isDraggingThis ? 'opacity-20' : ''}>
                             <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                                <GripVertical className="h-3.5 w-3.5 text-slate-400" />
+                              <span
+                                data-drag-handle
+                                className="inline-flex shrink-0 touch-none items-center gap-1 whitespace-nowrap py-0.5"
+                              >
+                                <GripVertical className="h-4 w-4 text-slate-400" />
                                 <span>Hal. {idx + 1}</span>
                               </span>
                               <span
@@ -508,13 +514,13 @@ export function MergeSplitPdfTool() {
                               />
                             </div>
 
-                            <div className="mt-3 flex items-center justify-between gap-1.5">
+                            <div className="mt-2.5 grid grid-cols-4 gap-1 sm:mt-3 sm:flex sm:items-center sm:justify-between sm:gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => moveMergePage(idx, idx - 1)}
                                 disabled={idx === 0}
                                 aria-label="Geser ke kiri"
-                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                               >
                                 <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               </button>
@@ -523,7 +529,7 @@ export function MergeSplitPdfTool() {
                                 onClick={() => rotateMergePage(page.id)}
                                 aria-label="Putar 90 derajat"
                                 title="Putar 90°"
-                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                               >
                                 <RotateCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               </button>
@@ -532,7 +538,7 @@ export function MergeSplitPdfTool() {
                                 onClick={() => removeMergePage(page.id)}
                                 aria-label="Hapus halaman ini"
                                 title="Hapus halaman"
-                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                               >
                                 <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               </button>
@@ -541,7 +547,7 @@ export function MergeSplitPdfTool() {
                                 onClick={() => moveMergePage(idx, idx + 1)}
                                 disabled={idx === mergePages.length - 1}
                                 aria-label="Geser ke kanan"
-                                className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                               >
                                 <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               </button>
@@ -719,14 +725,14 @@ export function MergeSplitPdfTool() {
                       <button
                         type="button"
                         onClick={() => setRangeInput(`1-${splitTotalPages}`)}
-                        className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        className="min-h-[42px] rounded-full border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] sm:min-h-[36px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                       >
                         Pilih Semua
                       </button>
                       <button
                         type="button"
                         onClick={() => setRangeInput('')}
-                        className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                        className="min-h-[42px] rounded-full border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-700 hover:border-slate-400 sm:min-h-[36px] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                       >
                         Reset
                       </button>

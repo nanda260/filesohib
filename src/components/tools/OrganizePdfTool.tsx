@@ -115,6 +115,10 @@ export function OrganizePdfTool() {
     // Only primary mouse button or touch; ignore clicks on interactive buttons
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
+    // On touch devices, require dragging from the grip handle so normal swipes scroll the page
+    if (e.pointerType === 'touch' && !(e.target as HTMLElement).closest('[data-drag-handle]')) {
+      return;
+    }
 
     const el = cardRefs.current.get(page.id);
     if (!el) return;
@@ -249,7 +253,7 @@ export function OrganizePdfTool() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -257,7 +261,7 @@ export function OrganizePdfTool() {
                   setFile(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 sm:flex-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Ganti File
@@ -267,7 +271,7 @@ export function OrganizePdfTool() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving || loading || pages.length === 0}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#2B82F6] px-6 text-xs font-bold text-white hover:bg-blue-600 disabled:opacity-50"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#2B82F6] px-6 text-xs font-bold text-white hover:bg-blue-600 disabled:opacity-50 sm:flex-none"
               >
                 {saving ? (
                   <>
@@ -310,7 +314,7 @@ export function OrganizePdfTool() {
           )}
 
           {pages.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {pages.map((page, idx) => {
                 const isDraggingThis = dragState?.page.id === page.id;
 
@@ -333,9 +337,12 @@ export function OrganizePdfTool() {
                     }`}
                   >
                     <div className={isDraggingThis ? 'opacity-20' : ''}>
-                      <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                          <GripVertical className="h-3.5 w-3.5 text-slate-400" />
+                      <div className="mb-2 flex items-center justify-between gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                        <span
+                          data-drag-handle
+                          className="inline-flex shrink-0 touch-none items-center gap-1 whitespace-nowrap py-0.5"
+                        >
+                          <GripVertical className="h-4 w-4 text-slate-400" />
                           <span>Hal. {idx + 1}</span>
                         </span>
                         <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400">
@@ -353,13 +360,13 @@ export function OrganizePdfTool() {
                         />
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-1.5">
+                      <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:mt-3 sm:flex sm:items-center sm:justify-between">
                         <button
                           type="button"
                           onClick={() => movePage(idx, idx - 1)}
                           disabled={idx === 0}
                           aria-label="Geser ke kiri"
-                          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
                           <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
@@ -368,16 +375,25 @@ export function OrganizePdfTool() {
                           onClick={() => rotatePage(page.id)}
                           aria-label="Putar 90 derajat"
                           title="Putar 90°"
-                          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
                           <RotateCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => movePage(idx, idx + 1)}
+                          disabled={idx === pages.length - 1}
+                          aria-label="Geser ke kanan"
+                          className="flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:order-5 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => duplicatePage(idx)}
                           aria-label="Duplikat halaman"
                           title="Duplikat"
-                          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          className="col-span-1 flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:order-3 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
                           <Copy className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
@@ -386,18 +402,9 @@ export function OrganizePdfTool() {
                           onClick={() => removePage(page.id)}
                           aria-label="Hapus halaman"
                           title="Hapus"
-                          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          className="col-span-2 flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:order-4 sm:col-span-1 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                         >
                           <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => movePage(idx, idx + 1)}
-                          disabled={idx === pages.length - 1}
-                          aria-label="Geser ke kanan"
-                          className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       </div>
                     </div>

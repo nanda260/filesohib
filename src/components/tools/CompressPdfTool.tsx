@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Eye, FileText, Loader2, RotateCcw } from 'lucide-react';
 import { DropZone } from '../DropZone';
+import { PreviewModal, PreviewModalData } from '../PreviewModal';
 import { SizeRangeSelector, TargetSizeState } from '../SizeRangeSelector';
 import {
   compressPdfToTarget,
@@ -22,16 +23,14 @@ export function CompressPdfTool() {
   const [progress, setProgress] = useState({ label: '', percent: 0 });
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CompressPdfResult | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
+  const [modalPreview, setModalPreview] = useState<PreviewModalData | null>(null);
   const [coverThumb, setCoverThumb] = useState<{ url: string; pageCount: number } | null>(null);
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
       if (coverThumb) URL.revokeObjectURL(coverThumb.url);
     };
-  }, [previewUrl, coverThumb]);
+  }, [coverThumb]);
 
   const handleSelectFiles = async (files: File[]) => {
     const picked = files[0];
@@ -43,11 +42,7 @@ export function CompressPdfTool() {
     setFile(picked);
     setResult(null);
     setError(null);
-    setShowPreview(false);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
+    setModalPreview(null);
     if (coverThumb) {
       URL.revokeObjectURL(coverThumb.url);
       setCoverThumb(null);
@@ -78,8 +73,6 @@ export function CompressPdfTool() {
         (label, percent) => setProgress({ label, percent })
       );
       setResult(res);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(URL.createObjectURL(res.blob));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat mengompres PDF.');
     } finally {
@@ -104,11 +97,25 @@ export function CompressPdfTool() {
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60">
             <div className="flex min-w-0 flex-1 items-center gap-3.5">
               {coverThumb ? (
-                <img
-                  src={coverThumb.url}
-                  alt={`Pratinjau halaman 1 ${file.name}`}
-                  className="h-16 w-12 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-contain p-0.5 dark:border-slate-700 dark:bg-slate-800"
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModalPreview({
+                      kind: 'pdf',
+                      title: file.name,
+                      blob: file,
+                      subtitle: `File asli (${formatBytes(file.size)})`,
+                    })
+                  }
+                  aria-label={`Lihat pratinjau ${file.name}`}
+                  className="shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5 transition-transform hover:scale-105 dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <img
+                    src={coverThumb.url}
+                    alt={`Pratinjau halaman 1 ${file.name}`}
+                    className="h-16 w-12 object-contain"
+                  />
+                </button>
               ) : (
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2B82F6] dark:bg-blue-950/60">
                   <FileText className="h-5 w-5" />
@@ -258,39 +265,36 @@ export function CompressPdfTool() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {previewUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setShowPreview((p) => !p)}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <Eye className="h-4 w-4" />
-                      {showPreview ? 'Tutup Pratinjau' : 'Lihat Pratinjau'}
-                    </button>
-                  )}
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setModalPreview({
+                        kind: 'pdf',
+                        title: result.filename,
+                        blob: result.blob,
+                        subtitle: `${formatBytes(result.resultBytes)} (${result.pageCount} halaman)`,
+                      })
+                    }
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-900 shadow-2xs hover:bg-slate-50 sm:w-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <Eye className="h-4 w-4" />
+                    Lihat Pratinjau
+                  </button>
                   <button
                     type="button"
                     onClick={() => downloadBlob(result.blob, result.filename)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-slate-950 px-5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-5 text-xs font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
                   >
                     <Download className="h-4 w-4" />
                     Unduh PDF
                   </button>
                 </div>
               </div>
-
-              {showPreview && previewUrl && (
-                <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700">
-                  <iframe
-                    src={previewUrl}
-                    title="Pratinjau PDF hasil kompresi"
-                    className="h-[460px] w-full"
-                  />
-                </div>
-              )}
             </div>
           )}
+
+          <PreviewModal data={modalPreview} onClose={() => setModalPreview(null)} />
         </div>
       )}
     </div>

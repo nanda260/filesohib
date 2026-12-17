@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Archive, Download, Loader2, Trash2 } from 'lucide-react';
+import { AlertCircle, Archive, Download, Loader2, Trash2, ZoomIn } from 'lucide-react';
 import { DropZone } from '../DropZone';
+import { PreviewModal, PreviewModalData } from '../PreviewModal';
 import { SizeRangeSelector, TargetSizeState } from '../SizeRangeSelector';
 import {
   compressImageToTarget,
@@ -29,6 +30,7 @@ export function CompressImageTool() {
     unit: 'KB',
   });
   const [loading, setLoading] = useState(false);
+  const [modalPreview, setModalPreview] = useState<PreviewModalData | null>(null);
 
   useEffect(() => {
     return () => {
@@ -170,8 +172,8 @@ export function CompressImageTool() {
           </div>
 
           {/* Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <button
                 type="button"
                 onClick={handleCompressAll}
@@ -192,7 +194,7 @@ export function CompressImageTool() {
                 <button
                   type="button"
                   onClick={handleDownloadZip}
-                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800 sm:w-auto dark:bg-white dark:text-slate-950"
                 >
                   <Archive className="h-4 w-4" />
                   <span>Unduh Semua ({completedResults.length}) ZIP</span>
@@ -209,7 +211,7 @@ export function CompressImageTool() {
                 });
                 setItems([]);
               }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-4 text-xs font-bold text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 active:scale-[0.98] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400 dark:hover:bg-red-950/70"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-4 text-xs font-bold text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 active:scale-[0.98] sm:w-auto dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400 dark:hover:bg-red-950/70"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Bersihkan Daftar</span>
@@ -229,11 +231,33 @@ export function CompressImageTool() {
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60"
                 >
                   <div className="flex items-start gap-3.5">
-                    <img
-                      src={item.resultUrl ?? item.originalUrl}
-                      alt={item.file.name}
-                      className="h-20 w-20 shrink-0 rounded-xl border border-slate-100 object-cover dark:border-slate-800"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModalPreview({
+                          kind: 'image',
+                          title: item.result?.filename ?? item.file.name,
+                          afterUrl: item.resultUrl ?? item.originalUrl,
+                          beforeUrl: item.resultUrl ? item.originalUrl : undefined,
+                          originalBytes: item.file.size,
+                          resultBytes: item.result?.resultBytes,
+                          dimensionsLabel: item.result
+                            ? `${item.result.width} x ${item.result.height} px, Kualitas ${Math.round(item.result.qualityUsed * 100)}%`
+                            : `Asli (${formatBytes(item.file.size)})`,
+                        })
+                      }
+                      aria-label={`Perbesar pratinjau ${item.file.name}`}
+                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition-transform hover:scale-105 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <img
+                        src={item.resultUrl ?? item.originalUrl}
+                        alt={item.file.name}
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-950/70 text-white">
+                        <ZoomIn className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate text-sm font-bold text-slate-950 dark:text-white">
@@ -304,6 +328,8 @@ export function CompressImageTool() {
               );
             })}
           </div>
+
+          <PreviewModal data={modalPreview} onClose={() => setModalPreview(null)} />
         </>
       )}
     </div>
