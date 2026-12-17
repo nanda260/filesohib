@@ -270,7 +270,7 @@ export function CompressImageTool() {
 
                       {item.result && (
                         <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          {item.result.width} x {item.result.height} px • Kualitas{' '}
+                          {item.result.width} x {item.result.height} px, Kualitas{' '}
                           {Math.round(item.result.qualityUsed * 100)}%
                         </p>
                       )}

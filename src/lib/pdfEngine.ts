@@ -542,9 +542,47 @@ export async function splitPdf(
   return results;
 }
 
+export function formatPagesToRange(pages: number[]): string {
+  const sorted = Array.from(new Set(pages)).sort((a, b) => a - b);
+  if (sorted.length === 0) return '';
+  const ranges: string[] = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+      start = sorted[i];
+      prev = sorted[i];
+    }
+  }
+  ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+  return ranges.join(', ');
+}
+
+export async function loadPdfFirstPagePreview(
+  file: File
+): Promise<{ thumbnailUrl: string; pageCount: number }> {
+  const buf = await file.arrayBuffer();
+  const pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+  const pageCount = pdfDoc.numPages;
+  const canvas = await renderPdfPageToCanvas(pdfDoc, 1, 0.32);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Gagal membuat pratinjau halaman.'))),
+      'image/jpeg',
+      0.72
+    );
+  });
+  await pdfDoc.destroy();
+  return { thumbnailUrl: URL.createObjectURL(blob), pageCount };
+}
+
 export async function loadPdfThumbnails(
   file: File,
-  onProgress?: (label: string, percent: number) => void
+  onProgress?: (label: string, percent: number) => void,
+  scale = 0.32
 ): Promise<PdfPageThumbnail[]> {
   const buf = await file.arrayBuffer();
   const pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
@@ -553,12 +591,12 @@ export async function loadPdfThumbnails(
 
   for (let p = 1; p <= total; p++) {
     onProgress?.(`Memuat pratinjau halaman ${p}/${total}...`, Math.round((p / total) * 100));
-    const canvas = await renderPdfPageToCanvas(pdfDoc, p, 0.42);
+    const canvas = await renderPdfPageToCanvas(pdfDoc, p, scale);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('Gagal membuat thumbnail.'))),
         'image/jpeg',
-        0.78
+        0.72
       );
     });
     thumbs.push({

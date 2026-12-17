@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, Eye, FileText, Loader2, RotateCcw } from 'lucide-react';
 import { DropZone } from '../DropZone';
 import { SizeRangeSelector, TargetSizeState } from '../SizeRangeSelector';
-import { compressPdfToTarget, CompressPdfResult } from '../../lib/pdfEngine';
+import {
+  compressPdfToTarget,
+  CompressPdfResult,
+  loadPdfFirstPagePreview,
+} from '../../lib/pdfEngine';
 import { calcSavingsPercent, downloadBlob, formatBytes } from '../../lib/format';
 
 export function CompressPdfTool() {
@@ -20,14 +24,16 @@ export function CompressPdfTool() {
   const [result, setResult] = useState<CompressPdfResult | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [coverThumb, setCoverThumb] = useState<{ url: string; pageCount: number } | null>(null);
 
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (coverThumb) URL.revokeObjectURL(coverThumb.url);
     };
-  }, [previewUrl]);
+  }, [previewUrl, coverThumb]);
 
-  const handleSelectFiles = (files: File[]) => {
+  const handleSelectFiles = async (files: File[]) => {
     const picked = files[0];
     if (!picked) return;
     if (picked.type !== 'application/pdf' && !picked.name.toLowerCase().endsWith('.pdf')) {
@@ -41,6 +47,16 @@ export function CompressPdfTool() {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
+    }
+    if (coverThumb) {
+      URL.revokeObjectURL(coverThumb.url);
+      setCoverThumb(null);
+    }
+    try {
+      const thumb = await loadPdfFirstPagePreview(picked);
+      setCoverThumb({ url: thumb.thumbnailUrl, pageCount: thumb.pageCount });
+    } catch {
+      // Fallback silently to icon if thumbnail fails
     }
   };
 
@@ -84,27 +100,46 @@ export function CompressPdfTool() {
         />
       ) : (
         <div className="space-y-6">
-          {/* Selected File Bar */}
+          {/* Selected File Bar with Fast Cover Preview */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60">
-            <div className="flex items-center gap-3.5">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#2B82F6] dark:bg-blue-950/60">
-                <FileText className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="text-sm font-bold text-slate-950 dark:text-white">{file.name}</p>
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              {coverThumb ? (
+                <img
+                  src={coverThumb.url}
+                  alt={`Pratinjau halaman 1 ${file.name}`}
+                  className="h-16 w-12 shrink-0 rounded-lg border border-slate-200 bg-slate-50 object-contain p-0.5 dark:border-slate-700 dark:bg-slate-800"
+                />
+              ) : (
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2B82F6] dark:bg-blue-950/60">
+                  <FileText className="h-5 w-5" />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p
+                  title={file.name}
+                  className="truncate text-sm font-bold text-slate-950 dark:text-white"
+                >
+                  {file.name}
+                </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ukuran asli: <strong className="text-slate-800 dark:text-slate-200">{formatBytes(file.size)}</strong>
+                  Ukuran asli:{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {formatBytes(file.size)}
+                  </strong>
+                  {coverThumb ? `, ${coverThumb.pageCount} halaman` : ''}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
+                if (coverThumb) URL.revokeObjectURL(coverThumb.url);
+                setCoverThumb(null);
                 setFile(null);
                 setResult(null);
                 setError(null);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Ganti File
@@ -213,7 +248,7 @@ export function CompressPdfTool() {
                         {formatBytes(result.resultBytes)}
                       </strong>{' '}
                       {savings > 0 ? `(Hemat ${savings}%)` : '(Sudah sangat ringkas)'}
-                      {result.dpiUsed ? ` • ${result.dpiUsed} DPI • Kualitas ${Math.round((result.qualityUsed ?? 0) * 100)}%` : ''}
+                      {result.dpiUsed ? `, ${result.dpiUsed} DPI, Kualitas ${Math.round((result.qualityUsed ?? 0) * 100)}%` : ''}
                     </p>
                     {result.note && (
                       <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">

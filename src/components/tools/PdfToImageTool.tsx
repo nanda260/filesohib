@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Archive, Download, FileText, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, Archive, Check, Download, FileText, Loader2, RotateCcw } from 'lucide-react';
 import { DropZone } from '../DropZone';
-import { pdfToImages, PdfToImageItem } from '../../lib/pdfEngine';
+import {
+  formatPagesToRange,
+  loadPdfThumbnails,
+  parsePageRanges,
+  pdfToImages,
+  PdfPageThumbnail,
+  PdfToImageItem,
+} from '../../lib/pdfEngine';
 import { ImageOutputFormat } from '../../lib/imageEngine';
 import { downloadAsZip, downloadBlob, formatBytes, stripExtension } from '../../lib/format';
 
@@ -15,10 +22,13 @@ export function PdfToImageTool() {
   const [progress, setProgress] = useState({ label: '', percent: 0 });
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<PdfToImageItem[]>([]);
+  const [previewThumbs, setPreviewThumbs] = useState<PdfPageThumbnail[]>([]);
+  const [loadingThumbs, setLoadingThumbs] = useState(false);
 
   useEffect(() => {
     return () => {
       items.forEach((it) => URL.revokeObjectURL(it.previewUrl));
+      previewThumbs.forEach((t) => URL.revokeObjectURL(t.thumbnailUrl));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -28,7 +38,12 @@ export function PdfToImageTool() {
     setItems([]);
   };
 
-  const handleSelect = (files: File[]) => {
+  const clearPreviewThumbs = () => {
+    previewThumbs.forEach((t) => URL.revokeObjectURL(t.thumbnailUrl));
+    setPreviewThumbs([]);
+  };
+
+  const handleSelect = async (files: File[]) => {
     const picked = files[0];
     if (!picked) return;
     if (picked.type !== 'application/pdf' && !picked.name.toLowerCase().endsWith('.pdf')) {
@@ -36,8 +51,38 @@ export function PdfToImageTool() {
       return;
     }
     clearItems();
+    clearPreviewThumbs();
     setFile(picked);
+    setPageRange('');
     setError(null);
+    setLoadingThumbs(true);
+    try {
+      const thumbs = await loadPdfThumbnails(picked, undefined, 0.28);
+      setPreviewThumbs(thumbs);
+    } catch {
+      // Non-fatal if preview fails
+    } finally {
+      setLoadingThumbs(false);
+    }
+  };
+
+  const getSelectedPages = (): Set<number> => {
+    if (previewThumbs.length === 0) return new Set();
+    try {
+      return new Set(parsePageRanges(pageRange, previewThumbs.length));
+    } catch {
+      return new Set();
+    }
+  };
+
+  const togglePreviewPage = (pageNum: number) => {
+    const selected = getSelectedPages();
+    if (selected.has(pageNum)) {
+      selected.delete(pageNum);
+    } else {
+      selected.add(pageNum);
+    }
+    setPageRange(formatPagesToRange(Array.from(selected)));
   };
 
   const handleConvert = async () => {
@@ -81,14 +126,20 @@ export function PdfToImageTool() {
       ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60">
-            <div className="flex items-center gap-3.5">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
                 <FileText className="h-5 w-5" />
               </span>
-              <div>
-                <p className="text-sm font-bold text-slate-950 dark:text-white">{file.name}</p>
+              <div className="min-w-0 flex-1">
+                <p
+                  title={file.name}
+                  className="truncate text-sm font-bold text-slate-950 dark:text-white"
+                >
+                  {file.name}
+                </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Ukuran: {formatBytes(file.size)}
+                  {previewThumbs.length > 0 ? `, ${previewThumbs.length} halaman` : ''}
                 </p>
               </div>
             </div>
@@ -96,15 +147,82 @@ export function PdfToImageTool() {
               type="button"
               onClick={() => {
                 clearItems();
+                clearPreviewThumbs();
                 setFile(null);
                 setError(null);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Ganti File
             </button>
           </div>
+
+          {/* Interactive Lightweight Page Preview before Converting */}
+          {loadingThumbs && (
+            <div className="flex items-center gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs font-semibold text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Memuat pratinjau halaman...</span>
+            </div>
+          )}
+
+          {previewThumbs.length > 0 && items.length === 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Pratinjau Halaman (klik halaman untuk memilih yang akan dikonversi):
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPageRange('')}
+                  className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  Pilih Semua
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {previewThumbs.map((thumb) => {
+                  const isSelected = getSelectedPages().has(thumb.pageNumber);
+                  return (
+                    <button
+                      key={thumb.id}
+                      type="button"
+                      onClick={() => togglePreviewPage(thumb.pageNumber)}
+                      aria-pressed={isSelected}
+                      className={`flex flex-col rounded-2xl border p-2 text-left transition-all ${
+                        isSelected
+                          ? 'border-[#2B82F6] bg-blue-50/60 ring-2 ring-[#2B82F6]/20 dark:bg-blue-950/30'
+                          : 'border-slate-200 bg-white opacity-75 hover:border-slate-300 hover:opacity-100 dark:border-slate-700 dark:bg-slate-900/60'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-1">
+                        <span className="whitespace-nowrap text-xs font-bold text-slate-800 dark:text-slate-200">
+                          Hal. {thumb.pageNumber}
+                        </span>
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full border text-[10px] ${
+                            isSelected
+                              ? 'border-[#2B82F6] bg-[#2B82F6] text-white'
+                              : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800'
+                          }`}
+                        >
+                          {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                        </span>
+                      </div>
+                      <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-100 p-1.5 dark:bg-slate-800">
+                        <img
+                          src={thumb.thumbnailUrl}
+                          alt={`Pratinjau halaman ${thumb.pageNumber}`}
+                          loading="lazy"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Options */}
           <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3 dark:border-slate-700/80 dark:bg-slate-900/50">
@@ -232,7 +350,7 @@ export function PdfToImageTool() {
                         Halaman {item.pageNumber}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {item.width}x{item.height} • {formatBytes(item.blob.size)}
+                        {item.width}x{item.height} px ({formatBytes(item.blob.size)})
                       </p>
                     </div>
                     <button

@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   ArrowRight,
+  Check,
   Download,
   FileText,
   GripVertical,
@@ -14,8 +15,11 @@ import {
 } from 'lucide-react';
 import { DropZone } from '../DropZone';
 import {
+  formatPagesToRange,
   loadPdfThumbnails,
   mergeSelectedPages,
+  parsePageRanges,
+  PdfPageThumbnail,
   splitPdf,
 } from '../../lib/pdfEngine';
 import { downloadAsZip, downloadBlob, formatBytes, stripExtension } from '../../lib/format';
@@ -66,6 +70,8 @@ export function MergeSplitPdfTool() {
   // Split state
   const [splitFile, setSplitFile] = useState<File | null>(null);
   const [splitTotalPages, setSplitTotalPages] = useState<number>(0);
+  const [splitThumbs, setSplitThumbs] = useState<PdfPageThumbnail[]>([]);
+  const [splitLoadingThumbs, setSplitLoadingThumbs] = useState(false);
   const [rangeInput, setRangeInput] = useState('');
   const [splitMode, setSplitMode] = useState<'extract-one' | 'each-page'>('extract-one');
   const [splitLoading, setSplitLoading] = useState(false);
@@ -75,6 +81,7 @@ export function MergeSplitPdfTool() {
   useEffect(() => {
     return () => {
       mergePages.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+      splitThumbs.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -293,19 +300,46 @@ export function MergeSplitPdfTool() {
       setSplitError('File harus berformat PDF (.pdf).');
       return;
     }
+    splitThumbs.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+    setSplitThumbs([]);
     setSplitError(null);
     setSplitResults([]);
     setSplitFile(picked);
+    setSplitLoadingThumbs(true);
     try {
       const buf = await picked.arrayBuffer();
       const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
       const count = doc.getPageCount();
       setSplitTotalPages(count);
       setRangeInput(count > 1 ? `1-${Math.min(2, count)}` : '1');
+
+      const thumbs = await loadPdfThumbnails(picked, undefined, 0.28);
+      setSplitThumbs(thumbs);
     } catch {
       setSplitTotalPages(0);
-      setSplitError('Tidak dapat membaca jumlah halaman PDF ini.');
+      setSplitError('Tidak dapat membaca halaman PDF ini.');
+    } finally {
+      setSplitLoadingThumbs(false);
     }
+  };
+
+  const getSelectedSplitPages = (): Set<number> => {
+    if (splitTotalPages <= 0) return new Set();
+    try {
+      return new Set(parsePageRanges(rangeInput, splitTotalPages));
+    } catch {
+      return new Set();
+    }
+  };
+
+  const toggleSplitPage = (pageNum: number) => {
+    const selected = getSelectedSplitPages();
+    if (selected.has(pageNum)) {
+      selected.delete(pageNum);
+    } else {
+      selected.add(pageNum);
+    }
+    setRangeInput(formatPagesToRange(Array.from(selected)));
   };
 
   const handleSplit = async () => {
@@ -379,7 +413,7 @@ export function MergeSplitPdfTool() {
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    File Sumber ({mergeFiles.length} PDF &bull; {mergePages.length} halaman aktif)
+                    File Sumber ({mergeFiles.length} PDF, {mergePages.length} halaman aktif)
                   </p>
                   <button
                     type="button"
@@ -398,7 +432,10 @@ export function MergeSplitPdfTool() {
                       className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white py-1.5 pl-3 pr-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
                     >
                       <FileText className="h-3.5 w-3.5 shrink-0 text-[#2B82F6]" />
-                      <span className="max-w-[180px] truncate font-semibold text-slate-800 dark:text-slate-100">
+                      <span
+                        title={item.file.name}
+                        className="max-w-[200px] truncate font-semibold text-slate-800 sm:max-w-[260px] dark:text-slate-100"
+                      >
                         {item.file.name}
                       </span>
                       <span className="text-[11px] text-slate-400">({item.pageCount} hal)</span>
@@ -419,7 +456,7 @@ export function MergeSplitPdfTool() {
               {mergePages.length > 0 ? (
                 <div className="space-y-3">
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Pratinjau Halaman — tahan &amp; geser kartu untuk mengubah urutan, atau hapus
+                    Pratinjau Halaman: tahan &amp; geser kartu untuk mengubah urutan, atau hapus
                     halaman yang tidak diambil.
                   </p>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -446,12 +483,18 @@ export function MergeSplitPdfTool() {
                         >
                           <div className={isDraggingThis ? 'opacity-20' : ''}>
                             <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                              <span className="inline-flex items-center gap-1">
+                              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                                 <GripVertical className="h-3.5 w-3.5 text-slate-400" />
                                 <span>Hal. {idx + 1}</span>
                               </span>
-                              <span className="truncate text-[10px] font-medium text-slate-400">
-                                {stripExtension(page.fileName)} #{page.pageNumber}
+                              <span
+                                title={`${page.fileName} (Halaman ${page.pageNumber})`}
+                                className="flex min-w-0 items-center justify-end gap-1 text-[10px] font-medium text-slate-400"
+                              >
+                                <span className="truncate">{stripExtension(page.fileName)}</span>
+                                <span className="shrink-0 whitespace-nowrap font-bold text-slate-500 dark:text-slate-300">
+                                  #{page.pageNumber}
+                                </span>
                               </span>
                             </div>
 
@@ -561,7 +604,7 @@ export function MergeSplitPdfTool() {
                     >
                       <Download className="h-4 w-4" />
                       <span>
-                        Unduh ({mergeResult.totalPages} hal &bull; {formatBytes(mergeResult.blob.size)})
+                        Unduh ({mergeResult.totalPages} hal, {formatBytes(mergeResult.blob.size)})
                       </span>
                     </button>
                   )}
@@ -582,12 +625,15 @@ export function MergeSplitPdfTool() {
               className="pointer-events-none fixed left-0 top-0 z-50 flex flex-col rounded-2xl border-2 border-[#2B82F6] bg-white p-3 shadow-2xl will-change-transform dark:bg-slate-900"
             >
               <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#2B82F6]">
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                   <GripVertical className="h-3.5 w-3.5" />
                   <span>Hal. {dragState.index + 1}</span>
                 </span>
-                <span className="truncate text-[10px] font-medium text-slate-400">
-                  {stripExtension(dragState.page.fileName)} #{dragState.page.pageNumber}
+                <span className="flex min-w-0 items-center justify-end gap-1 text-[10px] font-medium text-slate-400">
+                  <span className="truncate">{stripExtension(dragState.page.fileName)}</span>
+                  <span className="shrink-0 whitespace-nowrap font-bold">
+                    #{dragState.page.pageNumber}
+                  </span>
                 </span>
               </div>
               <div className="flex flex-1 items-center justify-center overflow-hidden rounded-xl bg-slate-100 p-2 dark:bg-slate-800">
@@ -623,32 +669,113 @@ export function MergeSplitPdfTool() {
           ) : (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900/60">
-                <div className="flex items-center gap-3.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#2B82F6] dark:bg-blue-950/60">
+                <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2B82F6] dark:bg-blue-950/60">
                     <FileText className="h-5 w-5" />
                   </span>
-                  <div>
-                    <p className="text-sm font-bold text-slate-950 dark:text-white">
+                  <div className="min-w-0 flex-1">
+                    <p
+                      title={splitFile.name}
+                      className="truncate text-sm font-bold text-slate-950 dark:text-white"
+                    >
                       {splitFile.name}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {splitTotalPages} halaman &bull; {formatBytes(splitFile.size)}
+                      {splitTotalPages} halaman ({formatBytes(splitFile.size)})
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
+                    splitThumbs.forEach((p) => URL.revokeObjectURL(p.thumbnailUrl));
+                    setSplitThumbs([]);
                     setSplitFile(null);
                     setSplitResults([]);
                     setSplitError(null);
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Ganti File
                 </button>
               </div>
+
+              {/* Interactive Lightweight Page Preview for Split Selection */}
+              {splitLoadingThumbs && (
+                <div className="flex items-center gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs font-semibold text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Memuat pratinjau halaman...</span>
+                </div>
+              )}
+
+              {splitThumbs.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Klik halaman untuk memilih atau membatalkan pilihan:
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRangeInput(`1-${splitTotalPages}`)}
+                        className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:border-[#2B82F6] hover:text-[#2B82F6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        Pilih Semua
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRangeInput('')}
+                        className="min-h-[36px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                    {splitThumbs.map((thumb) => {
+                      const isSelected = getSelectedSplitPages().has(thumb.pageNumber);
+                      return (
+                        <button
+                          key={thumb.id}
+                          type="button"
+                          onClick={() => toggleSplitPage(thumb.pageNumber)}
+                          aria-pressed={isSelected}
+                          className={`group relative flex flex-col rounded-2xl border p-2 text-left transition-all ${
+                            isSelected
+                              ? 'border-[#2B82F6] bg-blue-50/60 ring-2 ring-[#2B82F6]/20 dark:bg-blue-950/30'
+                              : 'border-slate-200 bg-white opacity-75 hover:border-slate-300 hover:opacity-100 dark:border-slate-700 dark:bg-slate-900/60'
+                          }`}
+                        >
+                          <div className="mb-1.5 flex items-center justify-between gap-1">
+                            <span className="whitespace-nowrap text-xs font-bold text-slate-800 dark:text-slate-200">
+                              Hal. {thumb.pageNumber}
+                            </span>
+                            <span
+                              className={`flex h-5 w-5 items-center justify-center rounded-full border text-[10px] ${
+                                isSelected
+                                  ? 'border-[#2B82F6] bg-[#2B82F6] text-white'
+                                  : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800'
+                              }`}
+                            >
+                              {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                            </span>
+                          </div>
+                          <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-xl bg-slate-100 p-1.5 dark:bg-slate-800">
+                            <img
+                              src={thumb.thumbnailUrl}
+                              alt={`Pratinjau halaman ${thumb.pageNumber}`}
+                              loading="lazy"
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700/80 dark:bg-slate-900/50">
                 <label className="block">
@@ -737,7 +864,7 @@ export function MergeSplitPdfTool() {
                           {res.name}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {res.pageCount} halaman &bull; {formatBytes(res.blob.size)}
+                          {res.pageCount} halaman ({formatBytes(res.blob.size)})
                         </p>
                       </div>
                       <button
