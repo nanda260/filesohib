@@ -5,7 +5,8 @@ export type ToolId =
   | 'pdf-to-image'
   | 'merge-split-pdf'
   | 'organize-pdf'
-  | 'convert-resize-image';
+  | 'convert-resize-image'
+  | 'upscale-image';
 
 export type ToolCategory = 'PDF' | 'Gambar' | 'Konversi';
 
@@ -38,7 +39,7 @@ export const TOOL_CATEGORIES: CategoryMeta[] = [
     slug: 'kategori-gambar',
     label: 'Alat Gambar',
     shortLabel: 'Gambar',
-    description: 'Kecilkan ukuran foto sesuai batas portal, ubah format JPG/PNG/WebP, dan atur dimensi piksel secara massal.',
+    description: 'Kecilkan ukuran foto sesuai batas portal, perbesar resolusi hingga 4x lebih HD, ubah format JPG/PNG/WebP, dan atur dimensi piksel secara massal.',
     badgeClass: 'bg-teal-600 text-white dark:bg-teal-500',
     dotClass: 'bg-teal-500',
     surfaceClass: 'bg-teal-50/80 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
@@ -132,6 +133,16 @@ export const TOOLS: ToolDefinition[] = [
     badge: 'JPG / PNG / WebP',
     subtitle: 'Ubah format dan dimensi piksel dengan presisi',
     description: 'Ubah format gambar secara massal dan atur lebar atau tinggi piksel dengan kunci rasio aspek.',
+    accentTone: 'teal',
+  },
+  {
+    id: 'upscale-image',
+    title: 'Scale Up / HD Gambar',
+    shortTitle: 'HD Gambar',
+    category: 'Gambar',
+    badge: '2x / 3x / 4x',
+    subtitle: 'Perbesar resolusi & tajamkan detail foto',
+    description: 'Perbesar dimensi gambar hingga 4x lebih tajam dengan interpolasi Lanczos-3, reduksi noise, dan penajaman detail lokal.',
     accentTone: 'teal',
   },
   {

@@ -8,6 +8,7 @@ import { PdfToImageTool } from './tools/PdfToImageTool';
 import { MergeSplitPdfTool } from './tools/MergeSplitPdfTool';
 import { OrganizePdfTool } from './tools/OrganizePdfTool';
 import { ConvertResizeImageTool } from './tools/ConvertResizeImageTool';
+import { UpscaleImageTool } from './tools/UpscaleImageTool';
 
 interface ToolWorkspaceProps {
   activeTool: ToolId;
@@ -64,6 +65,8 @@ export function ToolWorkspace({ activeTool, onSelectTool, onGoHome }: ToolWorksp
         return <OrganizePdfTool />;
       case 'convert-resize-image':
         return <ConvertResizeImageTool />;
+      case 'upscale-image':
+        return <UpscaleImageTool />;
     }
   };
 

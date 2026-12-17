@@ -6,6 +6,7 @@ import {
   FileStack,
   ImageDown,
   Layers,
+  Maximize2,
   Minimize2,
   Sliders,
 } from 'lucide-react';
@@ -90,7 +91,7 @@ export function LandingPage({ onSelectTool }: LandingPageProps) {
     {
       id: 'Gambar',
       title: 'Alat Gambar',
-      description: 'Untuk kompres banyak foto ke target ukuran, ubah format, dan resize piksel.',
+      description: 'Untuk kompres target ukuran, scale up HD hingga 4x, ubah format, dan resize piksel.',
       featured: true,
       defaultTool: 'compress-image',
       tools: imageTools,
@@ -116,6 +117,8 @@ export function LandingPage({ onSelectTool }: LandingPageProps) {
         return <ImageDown className="h-4 w-4" />;
       case 'convert-resize-image':
         return <Minimize2 className="h-4 w-4" />;
+      case 'upscale-image':
+        return <Maximize2 className="h-4 w-4" />;
       case 'image-to-pdf':
         return <FileImage className="h-4 w-4" />;
       case 'pdf-to-image':
@@ -156,7 +159,7 @@ export function LandingPage({ onSelectTool }: LandingPageProps) {
           </p>
           <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 sm:block">
             <p className="text-sm font-extrabold tracking-tight text-slate-950 dark:text-white">
-              7 ALAT PDF &amp; GAMBAR
+              8 ALAT PDF &amp; GAMBAR
             </p>
             <p className="text-sm font-extrabold tracking-tight text-[#2B82F6]">
               TARGET RENTANG KB / MB

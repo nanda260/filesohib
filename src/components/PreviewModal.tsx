@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MoveHorizontal,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { pdfjsLib } from '../lib/pdfWorker';
 import { formatBytes } from '../lib/format';
 
@@ -12,6 +20,9 @@ export type PreviewModalData =
       originalBytes?: number;
       resultBytes?: number;
       dimensionsLabel?: string;
+      defaultCompareMode?: 'slider' | 'after' | 'before';
+      afterLabel?: string;
+      beforeLabel?: string;
     }
   | {
       kind: 'pdf';
@@ -26,7 +37,9 @@ interface PreviewModalProps {
 }
 
 export function PreviewModal({ data, onClose }: PreviewModalProps) {
-  const [compareMode, setCompareMode] = useState<'after' | 'before'>('after');
+  const [compareMode, setCompareMode] = useState<'slider' | 'after' | 'before'>('after');
+  const [splitPct, setSplitPct] = useState(50);
+  const [zoomed, setZoomed] = useState(false);
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfTotalPages, setPdfTotalPages] = useState(0);
   const [pdfRendering, setPdfRendering] = useState(false);
@@ -35,7 +48,13 @@ export function PreviewModal({ data, onClose }: PreviewModalProps) {
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
 
   useEffect(() => {
-    setCompareMode('after');
+    if (data?.kind === 'image') {
+      setCompareMode(data.beforeUrl ? (data.defaultCompareMode ?? 'after') : 'after');
+    } else {
+      setCompareMode('after');
+    }
+    setSplitPct(50);
+    setZoomed(false);
     setPdfPage(1);
     setPdfTotalPages(0);
     setPdfError(null);
@@ -124,6 +143,9 @@ export function PreviewModal({ data, onClose }: PreviewModalProps) {
 
   if (!data) return null;
 
+  const afterText = data.kind === 'image' ? (data.afterLabel ?? 'Sesudah') : 'Sesudah';
+  const beforeText = data.kind === 'image' ? (data.beforeLabel ?? 'Asli') : 'Asli';
+
   return (
     <div
       role="dialog"
@@ -155,54 +177,151 @@ export function PreviewModal({ data, onClose }: PreviewModalProps) {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup pratinjau"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {data.kind === 'image' && (
+              <button
+                type="button"
+                onClick={() => setZoomed((z) => !z)}
+                aria-label={zoomed ? 'Perkecil tampilan' : 'Perbesar detail'}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                {zoomed ? <ZoomOut className="h-4 w-4" /> : <ZoomIn className="h-4 w-4" />}
+                <span className="hidden sm:inline">{zoomed ? 'Pas' : 'Zoom'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pratinjau"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Before / After Switcher for Image Comparison */}
         {data.kind === 'image' && data.beforeUrl && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900/60">
-            <div className="grid w-full grid-cols-2 rounded-full bg-slate-200/70 p-1 sm:inline-flex sm:w-auto dark:bg-slate-800">
+            <div className="grid w-full grid-cols-3 rounded-full bg-slate-200/70 p-1 sm:inline-flex sm:w-auto dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setCompareMode('slider')}
+                className={`min-h-[38px] rounded-full px-3 text-xs font-bold transition-colors sm:px-4 ${
+                  compareMode === 'slider'
+                    ? 'bg-[#2B82F6] text-white'
+                    : 'text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                Geser
+              </button>
               <button
                 type="button"
                 onClick={() => setCompareMode('after')}
-                className={`min-h-[38px] rounded-full px-4 text-xs font-bold transition-colors ${
+                className={`min-h-[38px] rounded-full px-3 text-xs font-bold transition-colors sm:px-4 ${
                   compareMode === 'after'
                     ? 'bg-[#2B82F6] text-white'
                     : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
-                Sesudah {data.resultBytes ? `(${formatBytes(data.resultBytes)})` : ''}
+                {afterText}
+                {data.resultBytes ? (
+                  <span className="hidden sm:inline"> ({formatBytes(data.resultBytes)})</span>
+                ) : null}
               </button>
               <button
                 type="button"
                 onClick={() => setCompareMode('before')}
-                className={`min-h-[38px] rounded-full px-4 text-xs font-bold transition-colors ${
+                className={`min-h-[38px] rounded-full px-3 text-xs font-bold transition-colors sm:px-4 ${
                   compareMode === 'before'
                     ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950'
                     : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
-                Asli {data.originalBytes ? `(${formatBytes(data.originalBytes)})` : ''}
+                {beforeText}
+                {data.originalBytes ? (
+                  <span className="hidden sm:inline"> ({formatBytes(data.originalBytes)})</span>
+                ) : null}
               </button>
             </div>
           </div>
         )}
 
         {/* Modal Body */}
-        <div className="flex flex-1 items-center justify-center overflow-auto bg-slate-100 p-3 sm:p-5 dark:bg-slate-950/60">
+        <div
+          className={`flex flex-1 overflow-auto bg-slate-100 p-3 sm:p-5 dark:bg-slate-950/60 ${
+            zoomed ? 'items-start justify-start' : 'items-center justify-center'
+          }`}
+        >
           {data.kind === 'image' ? (
-            <img
-              src={compareMode === 'before' && data.beforeUrl ? data.beforeUrl : data.afterUrl}
-              alt={data.title}
-              className="max-h-[65dvh] max-w-full rounded-xl object-contain shadow-sm"
-            />
+            compareMode === 'slider' && data.beforeUrl ? (
+              <div
+                className={`relative select-none overflow-hidden rounded-xl bg-white shadow-sm dark:bg-slate-900 ${
+                  zoomed ? 'w-[180%] max-w-none shrink-0 sm:w-[150%]' : 'max-w-full'
+                }`}
+              >
+                {/* Base layer: After (HD / Result) */}
+                <img
+                  src={data.afterUrl}
+                  alt={`${data.title} (${afterText})`}
+                  draggable={false}
+                  className={
+                    zoomed
+                      ? 'block h-auto w-full object-contain'
+                      : 'block max-h-[62dvh] max-w-full object-contain'
+                  }
+                />
+
+                {/* Top clipped layer: Before (Original) */}
+                <img
+                  src={data.beforeUrl}
+                  alt={`${data.title} (${beforeText})`}
+                  draggable={false}
+                  style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                />
+
+                {/* Corner labels */}
+                <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-slate-950/75 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xs">
+                  {beforeText}
+                </span>
+                <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full bg-[#2B82F6]/90 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xs">
+                  {afterText}
+                </span>
+
+                {/* Vertical divider & grip handle */}
+                <div
+                  aria-hidden="true"
+                  style={{ left: `${splitPct}%` }}
+                  className="pointer-events-none absolute inset-y-0 -ml-px w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.45)]"
+                >
+                  <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-[#2B82F6] text-white shadow-lg">
+                    <MoveHorizontal className="h-4 w-4" />
+                  </span>
+                </div>
+
+                {/* Accessible range slider spanning full image for effortless drag & keyboard control */}
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={splitPct}
+                  onChange={(e) => setSplitPct(Number(e.target.value))}
+                  aria-label={`Geser perbandingan ${beforeText} dan ${afterText}`}
+                  className="absolute inset-0 h-full w-full cursor-ew-resize touch-none opacity-0"
+                />
+              </div>
+            ) : (
+              <img
+                src={compareMode === 'before' && data.beforeUrl ? data.beforeUrl : data.afterUrl}
+                alt={data.title}
+                className={
+                  zoomed
+                    ? 'block h-auto w-[180%] max-w-none shrink-0 rounded-xl shadow-sm sm:w-[150%]'
+                    : 'max-h-[65dvh] max-w-full rounded-xl object-contain shadow-sm'
+                }
+              />
+            )
           ) : pdfError ? (
             <p className="text-sm font-semibold text-red-600 dark:text-red-400">{pdfError}</p>
           ) : (
