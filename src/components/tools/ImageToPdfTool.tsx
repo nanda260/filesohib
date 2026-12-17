@@ -199,7 +199,7 @@ export function ImageToPdfTool() {
                       onClick={() => moveItem(idx, -1)}
                       disabled={idx === 0}
                       aria-label="Pindah ke atas"
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowUp className="h-4 w-4" />
                     </button>
@@ -208,7 +208,7 @@ export function ImageToPdfTool() {
                       onClick={() => moveItem(idx, 1)}
                       disabled={idx === images.length - 1}
                       aria-label="Pindah ke bawah"
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowDown className="h-4 w-4" />
                     </button>
@@ -216,7 +216,7 @@ export function ImageToPdfTool() {
                       type="button"
                       onClick={() => removeItem(img.id)}
                       aria-label={`Hapus ${img.file.name}`}
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-500 sm:h-9 sm:w-9 dark:hover:bg-red-950/40"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

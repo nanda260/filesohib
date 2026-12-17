@@ -359,23 +359,17 @@ export function LandingPage({ onSelectTool }: LandingPageProps) {
                   </p>
                 </div>
 
-                {/* Bottom Panel inside Card: Touch-Friendly Tool List */}
-                <div
-                  className={`mt-5 space-y-2.5 rounded-2xl border p-2.5 sm:mt-6 sm:p-3 ${
-                    isFeatured
-                      ? 'border-white/20 bg-white/10'
-                      : 'border-slate-200 bg-[#F7F9FC] dark:border-slate-700/80 dark:bg-slate-900/70'
-                  }`}
-                >
+                {/* Bottom Tool List (direct items, no outer wrapper box) */}
+                <div className="mt-5 space-y-2.5 sm:mt-6">
                   {card.tools.map((tool) => (
                     <button
                       key={tool.id}
                       type="button"
                       onClick={() => onSelectTool(tool.id)}
-                      className={`group flex min-h-[50px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors active:scale-[0.99] ${
+                      className={`group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] ${
                         isFeatured
-                          ? 'bg-white/95 text-slate-950 hover:bg-white dark:bg-slate-900/95 dark:text-white dark:hover:bg-slate-900'
-                          : 'bg-white text-slate-950 hover:bg-blue-50/70 dark:bg-slate-800/90 dark:text-white dark:hover:bg-slate-800'
+                          ? 'bg-white text-slate-950 shadow-xs hover:bg-blue-50 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800'
+                          : 'border border-slate-200 bg-[#F8FAFD] text-slate-950 hover:border-[#2B82F6] hover:bg-blue-50/60 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:hover:border-blue-400 dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -413,7 +407,7 @@ export function LandingPage({ onSelectTool }: LandingPageProps) {
             <span className="text-[#2B82F6]">perangkatmu</span>
           </p>
           <p className="mt-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            FileSohib &bull; Praktis, Cepat, dan Rapi
+            Praktis, Cepat, dan Rapi
           </p>
         </div>
       </section>

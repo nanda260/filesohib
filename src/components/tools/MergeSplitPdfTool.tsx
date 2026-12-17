@@ -186,7 +186,7 @@ export function MergeSplitPdfTool() {
                         onClick={() => moveMergeFile(idx, -1)}
                         disabled={idx === 0}
                         aria-label="Naikkan urutan"
-                        className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                       >
                         <ArrowUp className="h-4 w-4" />
                       </button>
@@ -195,7 +195,7 @@ export function MergeSplitPdfTool() {
                         onClick={() => moveMergeFile(idx, 1)}
                         disabled={idx === mergeFiles.length - 1}
                         aria-label="Turunkan urutan"
-                        className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                       >
                         <ArrowDown className="h-4 w-4" />
                       </button>
@@ -206,7 +206,7 @@ export function MergeSplitPdfTool() {
                           setMergeFiles((prev) => prev.filter((f) => f.id !== item.id));
                         }}
                         aria-label={`Hapus ${item.file.name}`}
-                        className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-500 sm:h-9 sm:w-9 dark:hover:bg-red-950/40"
+                        className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/40"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -311,7 +311,7 @@ export function MergeSplitPdfTool() {
                     setSplitResults([]);
                     setSplitError(null);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Ganti File

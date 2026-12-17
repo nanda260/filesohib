@@ -59,7 +59,7 @@ export function SizeRangeSelector({ value, onChange }: SizeRangeSelectorProps) {
                 className={`flex min-h-[60px] flex-col items-start justify-center rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
                   active
                     ? 'border-[#2B82F6] bg-[#2B82F6] text-white shadow-sm'
-                    : 'border-slate-200 bg-white text-slate-900 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:border-slate-600'
+                    : 'border-slate-300 bg-white text-slate-900 shadow-2xs hover:border-[#2B82F6] hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:border-blue-400'
                 }`}
               >
                 <span className="text-sm font-bold">{preset.label}</span>

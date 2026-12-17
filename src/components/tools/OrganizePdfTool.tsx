@@ -140,7 +140,7 @@ export function OrganizePdfTool() {
                   setFile(null);
                   setError(null);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Ganti File
@@ -235,7 +235,7 @@ export function OrganizePdfTool() {
                       onClick={() => movePage(idx, idx - 1)}
                       disabled={idx === 0}
                       aria-label="Geser ke kiri"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>
@@ -244,7 +244,7 @@ export function OrganizePdfTool() {
                       onClick={() => rotatePage(page.id)}
                       aria-label="Putar 90 derajat"
                       title="Putar 90°"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-[#2B82F6] sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <RotateCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>
@@ -262,7 +262,7 @@ export function OrganizePdfTool() {
                       onClick={() => removePage(page.id)}
                       aria-label="Hapus halaman"
                       title="Hapus"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-500 sm:h-9 sm:w-9 dark:hover:bg-red-950/40"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     >
                       <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>
@@ -271,7 +271,7 @@ export function OrganizePdfTool() {
                       onClick={() => movePage(idx, idx + 1)}
                       disabled={idx === pages.length - 1}
                       aria-label="Geser ke kanan"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-30 sm:h-9 sm:w-9 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 disabled:opacity-35 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </button>

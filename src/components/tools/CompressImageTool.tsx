@@ -144,10 +144,10 @@ export function CompressImageTool() {
                     key={opt.mime}
                     type="button"
                     onClick={() => setFormat(opt.mime)}
-                    className={`min-h-[44px] rounded-full px-3.5 text-xs font-semibold transition-colors sm:min-h-[38px] ${
+                    className={`min-h-[44px] rounded-full border px-4 text-xs font-bold transition-colors sm:min-h-[38px] ${
                       format === opt.mime
-                        ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        ? 'border-slate-950 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                        : 'border-slate-300 bg-white text-slate-800 shadow-2xs hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                     }`}
                   >
                     {opt.label}
@@ -209,9 +209,10 @@ export function CompressImageTool() {
                 });
                 setItems([]);
               }}
-              className="min-h-[40px] rounded-full px-4 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-4 text-xs font-bold text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 active:scale-[0.98] dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400 dark:hover:bg-red-950/70"
             >
-              Bersihkan Daftar
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Bersihkan Daftar</span>
             </button>
           </div>
 
@@ -242,7 +243,7 @@ export function CompressImageTool() {
                           type="button"
                           onClick={() => removeItem(item.id)}
                           aria-label={`Hapus ${item.file.name}`}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-500 sm:h-9 sm:w-9 dark:hover:bg-slate-800"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-red-900 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -293,7 +294,7 @@ export function CompressImageTool() {
                     <button
                       type="button"
                       onClick={() => downloadBlob(item.result!.blob, item.result!.filename)}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-900 hover:bg-slate-200 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 transition-colors hover:border-[#2B82F6] hover:bg-blue-50 hover:text-[#2B82F6] dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:border-blue-400"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Unduh {item.result.filename}
